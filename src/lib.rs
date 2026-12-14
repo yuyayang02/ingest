@@ -1,7 +1,10 @@
-pub mod config;
-pub mod home;
+mod config;
+mod home;
 mod logseq;
-pub mod pi;
-pub mod pipeline;
+mod pi;
+mod pipeline;
 mod srt;
-pub mod ytdlp;
+mod video;
+mod ytdlp;
+
+pub use pipeline::run;

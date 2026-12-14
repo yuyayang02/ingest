@@ -1,39 +1,33 @@
 use std::process::ExitCode;
 
-use clap::Parser;
-use ingest::{config::Config, home::Home, pipeline, ytdlp::YtDlp};
+use clap::{
+    Parser,
+    builder::styling::{AnsiColor, Styles},
+};
+
+const HELP_STYLES: Styles = Styles::styled()
+    .header(AnsiColor::BrightGreen.on_default().bold())
+    .usage(AnsiColor::Yellow.on_default())
+    .placeholder(AnsiColor::Cyan.on_default())
+    .literal(AnsiColor::BrightCyan.on_default().bold());
 
 #[derive(Parser)]
-#[command(about = "Turn bilibili videos into Logseq notes")]
+#[command(version, about = "Turn bilibili videos into Logseq notes", styles = HELP_STYLES)]
 struct Cli {
     /// bilibili video URL, e.g. https://www.bilibili.com/video/BV...
     url: String,
 }
 
-const CONFIG_FILE: &str = "config.toml";
-const COOKIES_FILE: &str = "cookies.txt";
-
 fn main() -> ExitCode {
     init_tracing();
-    match run(Cli::parse()) {
+    let cli = Cli::parse();
+    match ingest::run(&cli.url) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             tracing::error!("{err:#}");
             ExitCode::FAILURE
         }
     }
-}
-
-fn run(cli: Cli) -> anyhow::Result<()> {
-    let home = Home::init()?;
-    let root = home.root();
-    let config = Config::load(&root.join(CONFIG_FILE))?;
-    let yt = YtDlp::new(
-        "yt-dlp".into(),
-        Some(root.join(COOKIES_FILE)).filter(|f| f.is_file()),
-    );
-
-    pipeline::run(&cli.url, &yt, &home, &config)
 }
 
 fn init_tracing() {

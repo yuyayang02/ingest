@@ -2,4 +2,4 @@
 model = "deepseek-flash"
 
 [logseq]
-graph_dir = "/path/to/your/graph"
+pages_dir = "/path/to/your/graph/pages"

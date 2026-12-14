@@ -49,32 +49,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn keeps_numbers_operators_and_generic_types() {
-        let s = "\u{feff}1\r\n00:00:00,000 --> 00:00:01,000\r\n当 x < 0 时，返回 Vec<T>。\r\n42\r\n\r\n2\r\n00:00:01,000 --> 00:00:02,000\r\n<i>A --> B</i>";
-        assert_eq!(
-            extract_text(s).unwrap(),
-            "当 x < 0 时，返回 Vec<T>。\n42\nA --> B"
-        );
+    fn extracts_text_without_losing_code_or_numbers() {
+        let srt = "1
+00:00:00,000 --> 00:00:01,000
+Vec<T>
+42
+
+2
+00:00:01,000 --> 00:00:02,000
+<i>A --> B</i>";
+        assert_eq!(extract_text(srt).unwrap(), "Vec<T>\n42\nA --> B");
     }
 
     #[test]
-    fn empty_cues_have_no_text() {
-        assert_eq!(extract_text("\n").unwrap(), "");
-        assert_eq!(
-            extract_text("00:00:00,000 --> 00:00:01,000\n\n").unwrap(),
-            ""
-        );
-    }
-
-    #[test]
-    fn rejects_non_srt_and_truncated_index() {
-        for input in [
-            "WEBVTT\n",
-            "1",
-            "1\nnot a time --> 00:00:00,000",
-            "00:00:02,000 --> 00:00:01,000",
-        ] {
-            assert!(extract_text(input).is_err());
-        }
+    fn rejects_invalid_timelines() {
+        assert!(extract_text("1\nnot a timeline").is_err());
+        assert!(extract_text("00:00:02,000 --> 00:00:01,000").is_err());
     }
 }

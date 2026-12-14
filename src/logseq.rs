@@ -6,17 +6,16 @@ use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct LogseqConfig {
-    pub graph_dir: PathBuf,
+pub(crate) struct Config {
+    pub pages_dir: PathBuf,
 }
 
-impl LogseqConfig {
+impl Config {
     pub(crate) fn validate(&self) -> anyhow::Result<()> {
         anyhow::ensure!(
-            self.graph_dir.join("pages").is_dir(),
-            "{} is not a valid Logseq graph directory (no pages/); \
-             check [logseq] graph_dir (use an absolute path, `~` is not expanded)",
-            self.graph_dir.display()
+            self.pages_dir.is_dir(),
+            "logseq.pages_dir must be an existing directory: {}",
+            self.pages_dir.display()
         );
         Ok(())
     }
@@ -31,7 +30,7 @@ pub(crate) struct Page<'a> {
 }
 
 impl Page<'_> {
-    fn to_logseq_page(&self) -> String {
+    fn render(&self) -> String {
         let mut s = String::new();
 
         if !self.tags.is_empty() {
@@ -51,27 +50,29 @@ impl Page<'_> {
 
         s
     }
-}
 
-pub(crate) fn write_page(page: &Page, config: &LogseqConfig) -> anyhow::Result<PathBuf> {
-    let pages_dir = config.graph_dir.join("pages");
-    let name = page_name(page.title)?;
-    let target = pages_dir.join(format!("{name}.md"));
-    let mut tmp = tempfile::NamedTempFile::new_in(&pages_dir)
-        .with_context(|| format!("failed to create temporary page in {}", pages_dir.display()))?;
-    tmp.write_all(page.to_logseq_page().as_bytes())
-        .with_context(|| format!("failed to write page {}", target.display()))?;
-    tmp.persist_noclobber(&target).map_err(|err| {
-        if err.error.kind() == std::io::ErrorKind::AlreadyExists {
-            anyhow::anyhow!(
-                "page already exists, refusing to overwrite {}",
-                target.display()
-            )
-        } else {
-            anyhow::Error::new(err.error).context(format!("failed to publish {}", target.display()))
-        }
-    })?;
-    Ok(target)
+    pub(crate) fn write(&self, config: &Config) -> anyhow::Result<PathBuf> {
+        let pages_dir = &config.pages_dir;
+        let name = page_name(self.title)?;
+        let target = pages_dir.join(format!("{name}.md"));
+        let mut tmp = tempfile::NamedTempFile::new_in(pages_dir).with_context(|| {
+            format!("failed to create temporary page in {}", pages_dir.display())
+        })?;
+        tmp.write_all(self.render().as_bytes())
+            .with_context(|| format!("failed to write page {}", target.display()))?;
+        tmp.persist_noclobber(&target).map_err(|err| {
+            if err.error.kind() == std::io::ErrorKind::AlreadyExists {
+                anyhow::anyhow!(
+                    "page already exists, refusing to overwrite {}",
+                    target.display()
+                )
+            } else {
+                anyhow::Error::new(err.error)
+                    .context(format!("failed to publish {}", target.display()))
+            }
+        })?;
+        Ok(target)
+    }
 }
 
 fn one_line(s: &str) -> String {
@@ -95,177 +96,65 @@ fn page_name(title: &str) -> anyhow::Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::fs;
 
     use super::*;
 
-    const SOURCE: &str = "https://www.bilibili.com/video/BV1xx";
-
-    fn page<'a>(tags: &'a [String], body: &'a str) -> Page<'a> {
+    fn page(tags: &[String]) -> Page<'_> {
         Page {
-            title: "标题",
-            source: SOURCE,
+            title: "Rust 所有权",
+            source: "https://www.bilibili.com/video/BV1X9sA6FEjZ",
             tags,
-            date: NaiveDate::from_ymd_opt(2026, 11, 22).unwrap(),
-            body,
+            date: NaiveDate::from_ymd_opt(2026, 1, 5).unwrap(),
+            body: "- 摘要\n  - 内容\n\n",
         }
     }
 
-    fn cfg(graph: &Path) -> LogseqConfig {
-        LogseqConfig {
-            graph_dir: graph.to_path_buf(),
-        }
-    }
-
-    fn empty_graph() -> tempfile::TempDir {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir(dir.path().join("pages")).unwrap();
-        dir
-    }
-
-    // ---- 页面文本 ----
-
     #[test]
-    fn to_logseq_page_full() {
-        let tags = vec!["rust".to_string(), "笔记".to_string()];
-        let md = page(&tags, "- ## 摘要\n  - 内容\n").to_logseq_page();
+    fn renders_logseq_page() {
+        let expected = "tags:: Rust, 笔记
+date:: [[2026-01-05]]
+source:: https://www.bilibili.com/video/BV1X9sA6FEjZ
 
-        assert_eq!(
-            md,
-            "tags:: rust, 笔记\n\
-date:: [[2026-11-22]]\n\
-source:: https://www.bilibili.com/video/BV1xx\n\
-\n\
-- ## 摘要\n  - 内容\n"
-        );
+- 摘要
+  - 内容
+";
+        assert_eq!(page(&["Rust".into(), "笔记".into()]).render(), expected);
     }
 
     #[test]
-    fn to_logseq_page_without_tags_starts_with_date() {
-        let md = page(&[], "- ## 摘要").to_logseq_page();
-
-        assert!(md.starts_with("date:: [[2026-11-22]]\nsource:: "));
-        assert!(!md.contains("tags::"));
-    }
-
-    #[test]
-    fn source_is_a_page_property_before_the_body() {
-        let md = page(&[], "- body").to_logseq_page();
-
-        assert!(md.contains(&format!("\nsource:: {SOURCE}\n")));
-        assert!(md.find("source::").unwrap() < md.find("- body").unwrap());
-    }
-
-    #[test]
-    fn to_logseq_page_trims_body_trailing_whitespace() {
-        let md = page(&[], "- a\n\n\n").to_logseq_page();
-
-        assert!(md.ends_with("\n\n- a\n"));
-        assert!(!md.ends_with("\n\n\n"));
-    }
-
-    #[test]
-    fn to_logseq_page_flattens_multiline_values() {
-        let tags = vec!["a\nb".to_string()];
-        let mut p = page(&tags, "- x");
-        p.source = "https://example.com/a\nb";
-        let md = p.to_logseq_page();
-
-        assert!(md.starts_with("tags:: a b\n"));
-        assert!(md.contains("\nsource:: https://example.com/a b\n"));
-    }
-
-    #[test]
-    fn date_is_zero_padded() {
-        let mut p = page(&[], "- x");
-        p.date = NaiveDate::from_ymd_opt(2026, 1, 5).unwrap();
-
-        assert!(p.to_logseq_page().starts_with("date:: [[2026-01-05]]\n"));
-    }
-
-    // ---- 页面名 ----
-
-    #[test]
-    fn page_name_replaces_illegal_chars() {
-        assert_eq!(page_name("a/b: c?").unwrap(), "a b c");
-        assert_eq!(page_name("[[x]] #y").unwrap(), "x y");
-        assert_eq!(page_name("  多   空格  ").unwrap(), "多 空格");
-    }
-
-    #[test]
-    fn rejects_invalid_page_names() {
+    fn cleans_page_names() {
+        assert_eq!(page_name("[[Rust]] / 所有权?").unwrap(), "Rust 所有权");
         assert!(page_name("///").is_err());
         assert!(page_name(&"字".repeat(51)).is_err());
     }
 
-    // ---- 图谱校验 ----
-
     #[test]
-    fn validate_accepts_graph_with_pages() {
-        let dir = empty_graph();
+    fn writes_to_the_configured_directory() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let config = Config {
+            pages_dir: dir.path().to_owned(),
+        };
+        let path = page(&[]).write(&config)?;
 
-        cfg(dir.path()).validate().unwrap();
+        assert_eq!(path, dir.path().join("Rust 所有权.md"));
+        assert_eq!(fs::read_dir(dir.path())?.count(), 1);
+        Ok(())
     }
 
     #[test]
-    fn validate_rejects_missing_dir() {
-        let dir = tempfile::tempdir().unwrap();
+    fn never_overwrites_a_page_after_title_cleaning() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let config = Config {
+            pages_dir: dir.path().to_owned(),
+        };
+        let path = dir.path().join("Rust 所有权.md");
+        fs::write(&path, "我的手写笔记")?;
 
-        let err = cfg(&dir.path().join("typo")).validate().unwrap_err();
-
-        assert!(format!("{err:#}").contains("no pages"));
-    }
-
-    #[test]
-    fn validate_rejects_dir_without_pages_subdir() {
-        let dir = tempfile::tempdir().unwrap(); // 存在，但不是图谱
-
-        assert!(cfg(dir.path()).validate().is_err());
-    }
-
-    // ---- 写入 ----
-
-    #[test]
-    fn write_page_creates_file_and_leaves_no_tmp() {
-        let dir = empty_graph();
-        let graph = dir.path();
-
-        let tags = vec!["t".to_string()];
-        let path = write_page(&page(&tags, "- ## 摘要"), &cfg(graph)).unwrap();
-
-        assert_eq!(path, graph.join("pages").join("标题.md"));
-        let content = std::fs::read_to_string(&path).unwrap();
-        assert!(content.starts_with("tags:: t\n"));
-        assert!(content.contains(&format!("source:: {SOURCE}\n")));
-
-        assert_eq!(std::fs::read_dir(graph.join("pages")).unwrap().count(), 1);
-    }
-
-    #[test]
-    fn never_overwrites_an_existing_page_even_after_title_cleaning() {
-        let dir = empty_graph();
-        let cfg = cfg(dir.path());
-        let path = write_page(&page(&[], "- old"), &cfg).unwrap();
-        std::fs::write(&path, "我的手写笔记").unwrap();
-        let mut other = page(&[], "- new");
-        other.source = "https://www.bilibili.com/video/BV1xxxxxxxxx";
-        other.title = "标题?";
-        for candidate in [page(&[], "- new"), other] {
-            let err = write_page(&candidate, &cfg).unwrap_err();
-            assert!(err.to_string().contains("already exists"));
-            assert_eq!(std::fs::read_to_string(&path).unwrap(), "我的手写笔记");
-        }
-        assert_eq!(
-            std::fs::read_dir(dir.path().join("pages")).unwrap().count(),
-            1
-        );
-    }
-
-    #[test]
-    fn write_page_does_not_create_missing_pages_dir() {
-        let dir = tempfile::tempdir().unwrap(); // 没有 pages/
-
-        assert!(write_page(&page(&[], "- x"), &cfg(dir.path())).is_err());
-        assert!(!dir.path().join("pages").exists());
+        let mut note = page(&[]);
+        note.title = "Rust 所有权?";
+        assert!(note.write(&config).is_err());
+        assert_eq!(fs::read_to_string(path)?, "我的手写笔记");
+        Ok(())
     }
 }

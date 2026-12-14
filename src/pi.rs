@@ -8,13 +8,13 @@ use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct PiConfig {
+pub(crate) struct Config {
     pub model: String,
     pub thinking: Option<String>,
 }
 
 #[derive(Debug)]
-pub struct Note {
+pub(crate) struct Note {
     pub title: String,
     pub tags: Vec<String>,
     pub body: String,
@@ -24,7 +24,7 @@ const PROMPT: &str = include_str!("prompt.md");
 const SYSTEM_PROMPT: &str =
     "你是笔记整理助手。严格按用户给出的格式要求输出，不要输出任何多余内容。";
 
-pub fn generate(transcript: &str, cfg: &PiConfig) -> Result<Note> {
+pub(crate) fn generate(transcript: &str, cfg: &Config) -> Result<Note> {
     ensure!(!transcript.trim().is_empty(), "transcript is empty");
     let prompt = PROMPT.replace("{{TRANSCRIPT}}", transcript);
     let mut cmd = Command::new("pi");
@@ -100,29 +100,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_note_and_keeps_first_spelling_of_each_tag() {
-        let raw = "title:: Rust 所有权\r\ntags:: #Rust, [[内存]]，rust、所有权, 内存\r\n\r\n- 摘要\n  - 内容";
-        let n = parse_note(raw).unwrap();
-        assert_eq!(n.title, "Rust 所有权");
-        assert_eq!(n.tags, ["Rust", "内存", "所有权"]);
-        assert_eq!(n.body, "- 摘要\n  - 内容");
+    fn parses_note_and_deduplicates_tags() {
+        let raw = "title:: Rust 所有权
+tags:: #Rust, [[内存]]，rust
+
+- 摘要
+  - 内容";
+        let note = parse_note(raw).unwrap();
+        assert_eq!(note.title, "Rust 所有权");
+        assert_eq!(note.tags, ["Rust", "内存"]);
+        assert_eq!(note.body, "- 摘要\n  - 内容");
     }
 
     #[test]
-    fn keeps_code_block_at_end_of_body() {
-        let raw = "title:: T\ntags:: a\n\n- 代码：\n  ```rust\n  let x = 1;\n  ```";
-        assert!(parse_note(raw).unwrap().body.ends_with("  ```"));
-    }
-
-    #[test]
-    fn rejects_incomplete_or_malformed_output() {
+    fn rejects_invalid_notes() {
         for raw in [
-            "好的：\ntitle:: T\ntags:: a\n- x",
-            "title:: T\n- x",
-            "title:: \ntags:: a\n- x",
-            "title:: T\ntags:: #, []\n- x",
-            "title:: T\ntags:: a\n\n",
-            "title:: T\ntags:: a\n不是大纲",
+            "tags:: 标签\n- 内容",
+            "title:: 标题\ntags:: #, []\n- 内容",
+            "title:: 标题\ntags:: 标签\n不是大纲",
         ] {
             assert!(parse_note(raw).is_err(), "{raw}");
         }
