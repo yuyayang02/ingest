@@ -75,7 +75,7 @@ graph_dir = "/path/to/your/graph"
         }
         for text in [
             FULL.replace("\"deepseek-flash\"", "123"),
-            format!("{FULL}\n[whisper]"),
+            format!("{FULL}\n[unknown]"),
         ] {
             assert!(Config::parse(&text).is_err());
         }

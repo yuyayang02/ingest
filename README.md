@@ -2,7 +2,7 @@
 
 > 本项目为个人自用工具，围绕我的工作流和本地环境设计，不以通用性和开箱即用为目标。
 
-把 B 站视频的 AI 中文字幕（`ai-zh`）整理成一篇 Logseq 笔记。没有可用字幕时直接退出，不转录音频，也不调用模型。
+把 B 站视频的 AI 中文字幕（`ai-zh`）整理成一篇 Logseq 笔记。没有可用字幕时报错退出，不调用模型。
 
 ```sh
 ingest 'https://www.bilibili.com/video/BV1X9sA6FEjZ'
@@ -26,7 +26,7 @@ cp -n config.example.toml "$dir/config.toml"
 - `pi.model`：可用的模型名称。`pi.thinking` 可选。
 - `logseq.graph_dir`：已有 `pages/` 的图谱绝对路径，不展开 `~`。
 
-B 站字幕通常需要登录。将导出的 `cookies.txt` 放在 `config.toml` 旁。旧版配置需删除 `[whisper]` 段。
+B 站字幕通常需要登录。将导出的 `cookies.txt` 放在 `config.toml` 旁。
 
 ## 写入与去重
 

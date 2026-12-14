@@ -153,7 +153,6 @@ source:: https://www.bilibili.com/video/BV1xx\n\
         let md = page(&[], "- body").to_logseq_page();
 
         assert!(md.contains(&format!("\nsource:: {SOURCE}\n")));
-        assert!(!md.contains("- Source:"));
         assert!(md.find("source::").unwrap() < md.find("- body").unwrap());
     }
 

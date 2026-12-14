@@ -3,5 +3,4 @@
 /.ingest/
 /notes/
 cookies.txt
-tests/fixtures/sample.wav
-tests/fixtures/transcript.txt
+/tests/fixtures/

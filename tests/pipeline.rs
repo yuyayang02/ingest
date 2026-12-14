@@ -23,16 +23,12 @@ fn invalid_graph_dir_fails_before_any_work() {
 
 #[cfg(unix)]
 #[test]
-fn no_subtitles_logs_one_error_and_leaves_existing_files_untouched() {
+fn no_subtitles_logs_one_error_without_creating_a_page_or_link() {
     use std::{os::unix::fs::PermissionsExt, process::Command};
 
     let (root, home, config) = setup();
     let pages = config.logseq.graph_dir.join("pages");
     fs::create_dir_all(&pages).unwrap();
-    let dir = home.root().join("cache/BV1X9sA6FEjZ");
-    fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("done"), "obsolete").unwrap();
-    fs::write(dir.join("sub.ai-zh.srt"), "old").unwrap();
     fs::write(
         home.root().join("config.toml"),
         "[pi]\nmodel='offline'\n[logseq]\ngraph_dir='graph'\n",
@@ -58,11 +54,6 @@ fn no_subtitles_logs_one_error_and_leaves_existing_files_untouched() {
     );
     assert_eq!(fs::read_dir(pages).unwrap().count(), 0);
     assert!(!home.root().join("links").exists());
-    assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
-    assert_eq!(
-        fs::read_to_string(dir.join("sub.ai-zh.srt")).unwrap(),
-        "old"
-    );
 }
 
 #[cfg(unix)]
@@ -122,7 +113,6 @@ printf 'title:: %s\ntags:: 领域\n\n- 内容\n' "$TITLE"
     let page = pages.join("原笔记.md");
     let link = home.join("links/BV1X9sA6FEjZ");
     assert_eq!(fs::read_link(&link).unwrap(), page);
-    assert!(!home.join("cache").exists());
 
     fs::write(&page, "用户修改").unwrap();
     run(cli
