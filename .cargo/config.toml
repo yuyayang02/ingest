@@ -1,0 +1,2 @@
+[env]
+INGEST_HOME = { value = ".ingest", relative = true }
