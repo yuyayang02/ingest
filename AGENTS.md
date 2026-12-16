@@ -1,20 +1,5 @@
 # AGENTS.md
 
-## Working Principles
-
-- **Read Before Acting:** Read relevant files before editing or answering; never guess file paths, symbols, or behavior.
-- **Ask on Ambiguity:** If a request has multiple interpretations that lead to different implementations—or has an obvious flaw—stop and ask instead of picking silently.
-- **No Unrequested Scope:** Build only what was asked; no unrequested features, speculative abstractions, or refactoring unrelated code.
-- **Clean Up Your Own Mess:** Remove unused imports, variables, or code created by your changes; leave pre-existing dead code untouched (mention it if noticed).
-
-## Guardrails & Reporting
-
-- **Comments:** Add none unless logic is complex or function arguments are non-obvious; don't edit or remove existing comments unless directly related to your change.
-- **Git:** Never discard existing user changes; never commit, push, or run destructive commands (`reset --hard`, `clean -fd`, force `checkout`) without explicit approval.
-- **Commit Messages:** Use Conventional Commits in English, e.g., `feat: generate Logseq notes`, `fix: reject invalid video URLs`, or `chore: update dependencies`.
-- **Workspace:** Keep all file operations and side effects inside the project root (no `../`, absolute paths, symlinks, scripts, or sub-agents to escape it); don't touch global/system config or other projects, and ask when unsure.
-- **Verify & Report:** Never claim success without running an actual check (tests, build, lint, or command run); briefly report changes, affected files, checks run, and flag any failures or unverified items.
-
 # Rust Module Organization and Naming Conventions
 
 ## Module Boundaries
@@ -58,3 +43,4 @@
 - [ ] Types live in the modules that own their concepts, not in a central collection.
 - [ ] No redundant prefixes or suffixes appear (e.g., `parser::ParserError`).
 - [ ] Module dependencies are acyclic.
+
