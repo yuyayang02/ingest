@@ -68,6 +68,15 @@ mod offline {
             .output()
     }
 
+    fn subtitle_json(lines: usize) -> String {
+        let body = (0..lines)
+            .map(|i| format!("字幕行{i:04}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let srt = format!("1\n00:00:00,000 --> 00:00:01,000\n{body}");
+        serde_json::json!({"ai-zh": {"ext": "srt", "data": srt}}).to_string()
+    }
+
     // 有字幕时，应去掉时间轴再把正文交给 pi，并将生成的笔记写入页面目录、建立去重链接。
     #[test]
     fn delivers_a_note_from_subtitles() -> Result<()> {
@@ -78,6 +87,55 @@ mod offline {
         let prompt = fs::read_to_string(home.path().join("prompt"))?;
         assert!(prompt.contains("\n字幕\n"));
         assert!(!prompt.contains("00:00:00,000"));
+
+        let page = home.path().join("notes/Rust.md");
+        assert_eq!(fs::read_link(home.path().join(LINK))?, page);
+        assert!(fs::read_to_string(page)?.ends_with("- 内容\n"));
+        Ok(())
+    }
+
+    // 清洗后的正文行数为 999 和 1000 时不应触发长字幕警告。
+    #[test]
+    fn no_warning_at_or_below_line_limit() -> Result<()> {
+        for lines in [999, 1000] {
+            let home = setup()?;
+            let out = run_offline(home.path(), &subtitle_json(lines))?;
+            assert!(out.status.success(), "{out:?}");
+            let stderr = String::from_utf8(out.stderr)?;
+            assert!(!stderr.contains("WARN"), "{lines} lines: {stderr}");
+        }
+        Ok(())
+    }
+
+    // 正文超过 1000 行时，应在调用模型前警告一次，并把完整正文交给模型生成笔记。
+    #[test]
+    fn warns_before_generating_for_long_transcript() -> Result<()> {
+        let home = setup()?;
+        let lines = 1001;
+        let out = run_offline(home.path(), &subtitle_json(lines))?;
+        assert!(out.status.success(), "{out:?}");
+        let stderr = String::from_utf8(out.stderr)?;
+
+        let warnings: Vec<_> = stderr
+            .lines()
+            .filter(|line| line.contains("WARN"))
+            .collect();
+        assert_eq!(warnings.len(), 1, "{stderr}");
+        let warning = warnings[0];
+        assert!(warning.contains("BV1X9sA6FEjZ"), "{warning}");
+        assert!(warning.contains("1001"), "{warning}");
+        assert!(warning.contains("cost"), "{warning}");
+
+        let warn_at = stderr.find("WARN").unwrap();
+        let generate_at = stderr.find("generating note with pi").unwrap();
+        assert!(warn_at < generate_at, "{stderr}");
+
+        let prompt = fs::read_to_string(home.path().join("prompt"))?;
+        let expected = (0..lines)
+            .map(|i| format!("字幕行{i:04}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(prompt.contains(&expected));
 
         let page = home.path().join("notes/Rust.md");
         assert_eq!(fs::read_link(home.path().join(LINK))?, page);

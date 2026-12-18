@@ -4,6 +4,8 @@ use anyhow::Result;
 
 use crate::{config::Config, home::Home, logseq::Page, pi, video::Video, ytdlp::YtDlp};
 
+const LONG_TRANSCRIPT_LINES: usize = 1_000;
+
 pub fn run(input: &str) -> Result<()> {
     let video = Video::parse(input)?;
     let bv = video.bv();
@@ -24,6 +26,12 @@ pub fn run(input: &str) -> Result<()> {
     tracing::info!("{bv} fetching subtitles");
     let yt = YtDlp::new(home.cookies());
     let text = yt.transcript(&video)?;
+    let lines = text.lines().count();
+    if lines > LONG_TRANSCRIPT_LINES {
+        tracing::warn!(
+            "{bv} transcript has {lines} lines (over {LONG_TRANSCRIPT_LINES}); this may increase model call costs"
+        );
+    }
 
     tracing::info!("{bv} generating note with pi ({})", config.pi.model);
     let started = Instant::now();
